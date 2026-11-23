@@ -567,17 +567,32 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
-  // Proxy vLLM grading requests from the content script
+  // Proxy grading requests from the content script (local vLLM or Claude)
   if (request.action === 'vllmFetch') {
-    const { url, body } = request;
-    console.log('🎆 Fireworks [Background]: vllmFetch to', url);
+    const { url, body, apiKey } = request;
+    const isAnthropic = typeof url === 'string' && url.includes('api.anthropic.com');
+    console.log('🎆 Fireworks [Background]: vllmFetch to', url, isAnthropic ? '(anthropic x-api-key)' : '');
 
-    fetch(url, {
+    const headers = {
+      'Content-Type': 'application/json',
+    };
+    let requestUrl = url;
+    let requestBody = body;
+    if (apiKey && isAnthropic) {
+      // sk-ant-usr personal keys authenticate with x-api-key, not Bearer.
+      headers['x-api-key'] = apiKey.trim();
+      headers['anthropic-version'] = '2023-06-01';
+      headers['anthropic-dangerous-direct-browser-access'] = 'true';
+      requestUrl = 'https://api.anthropic.com/v1/messages';
+      requestBody = toAnthropicMessagesBody(body);
+    } else if (apiKey) {
+      headers.Authorization = 'Bearer ' + apiKey.trim();
+    }
+
+    fetch(requestUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
+      headers,
+      body: JSON.stringify(requestBody),
     })
       .then(async (res) => {
         const text = await res.text();
@@ -586,6 +601,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           data = JSON.parse(text);
         } catch (e) {
           data = { raw: text };
+        }
+        if (isAnthropic && data && !data.choices && Array.isArray(data.content)) {
+          const text = data.content
+            .filter((block) => block && block.type === 'text')
+            .map((block) => block.text || '')
+            .join('');
+          const visible = text.trim()
+            ? text
+            : `No visible reply (stop_reason: ${data.stop_reason || 'unknown'}).`;
+          data = { choices: [{ message: { role: 'assistant', content: visible } }] };
         }
         sendResponse({
           ok: res.ok,
@@ -606,4 +631,36 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 });
+
+function toAnthropicMessagesBody(body) {
+  const source = body || {};
+  const messages = Array.isArray(source.messages) ? source.messages : [];
+  const systemParts = [];
+  const chat = [];
+  messages.forEach((message) => {
+    if (!message) return;
+    const text = typeof message.content === 'string' ? message.content : '';
+    if (message.role === 'system' || message.role === 'developer') {
+      if (text) systemParts.push(text);
+      return;
+    }
+    if (message.role === 'user' || message.role === 'assistant') {
+      chat.push({ role: message.role, content: text });
+    }
+  });
+  if (!chat.length) {
+    chat.push({ role: 'user', content: typeof source.prompt === 'string' ? source.prompt : '' });
+  }
+  const out = {
+    model: source.model,
+    max_tokens: Math.max(source.max_tokens || 120, 256),
+    // Haiku 5.5 thinks by default, and thinking tokens count toward max_tokens.
+    // A 120-token cap can end the turn before any SCORE line is written.
+    thinking: { type: 'disabled' },
+    output_config: { effort: 'low' },
+    messages: chat,
+  };
+  if (systemParts.length) out.system = systemParts.join('\n');
+  return out;
+}
 
