@@ -58,6 +58,39 @@ python -m vllm.entrypoints.openai.api_server --host 127.0.0.1 --port 8000 --mode
 
 Click **"Grade Answer"**. The extension will send the student's answer, the question, and your rubric to your local vLLM server. The model will evaluate the response, choose a point value from your rubric, and the extension will automatically simulate Gradescope keyboard shortcuts to apply the score!
 
+## Remote Inkling 2 Mini (GPU machine over SSH)
+
+`inkling_server.py` serves `thinkingmachines/Inkling-2-Mini` with the same OpenAI-style API as vLLM, so the extension and `grade_student_pvalue_answers_gemma.py` can use it unchanged. It runs on transformers (vLLM is not needed), uses about 53 GB of GPU memory, takes about 50 s to load, and generates about 10 tokens/s.
+
+1. On the GPU machine (inside `tmux` so it keeps running after you log out):
+
+   ```bash
+   tmux new -s inkling ./serve_inkling.sh
+   ```
+
+   It listens on `127.0.0.1:8000` only, so nothing is exposed to the network.
+
+2. On your laptop, forward the port over SSH and leave this running:
+
+   ```bash
+   ssh -N -L 8000:127.0.0.1:8000 <user>@<gpu-machine>
+   ```
+
+   In VS Code Remote-SSH you can instead add port 8000 in the **Ports** panel.
+
+3. In the extension, click **Use Inkling 2 Mini** (Firefox), or set Model Name `thinkingmachines/Inkling-2-Mini` and URL `http://127.0.0.1:8000/v1/chat/completions`.
+
+   For the batch script:
+
+   ```bash
+   python grade_student_pvalue_answers_gemma.py --input answers.json \
+     --base-url http://127.0.0.1:8000/v1 --model thinkingmachines/Inkling-2-Mini --timeout 900
+   ```
+
+   A batch of 64 answers is one long reply (a few minutes at 10 tokens/s), so raise `--timeout` or lower `--batch-size`.
+
+**Thinking.** Inkling normally thinks before answering, which would use up the extension's 120-token reply limit. The server therefore answers directly unless the request sets `"reasoning_effort"` (`"low"`, `"medium"`, `"high"`). Thinking can grade borderline answers better but takes about 5x longer; the thinking text comes back in `message.reasoning_content`.
+
 ## Installation
 
 ### Chrome Installation

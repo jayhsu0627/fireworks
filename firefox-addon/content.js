@@ -3781,6 +3781,7 @@ function showExamGradingViewer(answerCandidates) {
             <div style="display: flex; gap: 8px; margin-bottom: 10px;">
               <button type="button" id="fireworks-use-haiku" style="padding: 6px 10px; border: none; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; background: #d97706; color: white;">Use Claude Haiku 5.5</button>
               <button type="button" id="fireworks-use-gemma" style="padding: 6px 10px; border: none; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; background: #4b5563; color: white;">Use local Gemma 4</button>
+              <button type="button" id="fireworks-use-inkling" style="padding: 6px 10px; border: none; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; background: #0f766e; color: white;">Use Inkling 2 Mini</button>
             </div>
             <label style="display: flex; flex-direction: column; font-size: 14px; color: #333; font-weight: 500; margin-bottom: 10px;">
               Model Name:
@@ -3827,6 +3828,12 @@ python -m vllm.entrypoints.openai.api_server \
 
 # Then set model to google/gemma-4-31B-it
 # and URL to http://127.0.0.1:8000/v1/chat/completions
+
+# Inkling 2 Mini on a remote GPU machine:
+# there: python inkling_server.py --port 8000
+# here:  ssh -N -L 8000:127.0.0.1:8000 user@gpu-machine
+# model thinkingmachines/Inkling-2-Mini
+# URL http://127.0.0.1:8000/v1/chat/completions
 
 # Claude Haiku 5.5 (no local GPU):
 # model claude-haiku-5-5
@@ -4165,6 +4172,9 @@ python -m vllm.entrypoints.openai.api_server \
   const HAIKU_URL = 'https://api.anthropic.com/v1/chat/completions';
   const GEMMA_MODEL = 'google/gemma-4-31B-it';
   const GEMMA_URL = 'http://127.0.0.1:8000/v1/chat/completions';
+  // Served by inkling_server.py on the GPU machine; reached through an SSH tunnel to 127.0.0.1:8000.
+  const INKLING_MODEL = 'thinkingmachines/Inkling-2-Mini';
+  const INKLING_URL = 'http://127.0.0.1:8000/v1/chat/completions';
   let savedAnthropicKey = '';
 
   function isClaudeUrl(url) {
@@ -4236,6 +4246,7 @@ python -m vllm.entrypoints.openai.api_server \
 
   const useHaikuBtn = container.querySelector('#fireworks-use-haiku');
   const useGemmaBtn = container.querySelector('#fireworks-use-gemma');
+  const useInklingBtn = container.querySelector('#fireworks-use-inkling');
   if (useHaikuBtn) {
     useHaikuBtn.addEventListener('click', () => {
       modelInput.value = HAIKU_MODEL;
@@ -4248,6 +4259,15 @@ python -m vllm.entrypoints.openai.api_server \
     useGemmaBtn.addEventListener('click', () => {
       modelInput.value = GEMMA_MODEL;
       urlInput.value = GEMMA_URL;
+      updateVRAMEstimate();
+      updateProviderHint();
+    });
+  }
+  
+  if (useInklingBtn) {
+    useInklingBtn.addEventListener('click', () => {
+      modelInput.value = INKLING_MODEL;
+      urlInput.value = INKLING_URL;
       updateVRAMEstimate();
       updateProviderHint();
     });
