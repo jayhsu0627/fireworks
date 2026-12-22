@@ -4905,7 +4905,7 @@ ${studentAnswer}
 
 You MUST respond in exactly TWO lines and include a numeric score that matches ONE of the point values from the rubric above.
 Line 1 MUST be: SCORE: <number>
-Line 2 MUST be: EXPLANATION: <very short (<= 1 sentence) reason referencing the rubric>
+Line 2 MUST be: EXPLANATION: <reason referencing the rubric, 10 words or fewer>
 Do NOT output any other numbers besides the SCORE value.`;
 
   // Choose body structure based on endpoint type
